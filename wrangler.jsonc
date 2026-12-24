@@ -7,14 +7,14 @@
   "observability": { "enabled": true },
   "vars": {
     // ім'я бота без @ (з BotFather): тоді команди на кшталт /top@інший_бот бот пропускає
-    "BOT_USERNAME": ""
+    "BOT_USERNAME": "thanky_rating_bot"
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "thanks-bot",
       // id з `npx wrangler d1 create thanks-bot`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "de921d55-17bb-449f-a157-3053d47238c2",
       "migrations_dir": "migrations"
     }
   ]
