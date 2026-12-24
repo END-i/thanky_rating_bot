@@ -1,0 +1,22 @@
+{
+  "name": "thanks-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram-бот: рахує подяки у відповідях і показує, хто найбільше допомагає в чаті",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test --no-warnings \"tests/*.test.js\"",
+    "test:coverage": "node --test --no-warnings --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"scripts/**\" --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \"tests/*.test.js\"",
+    "test:e2e": "node --test --no-warnings \"tests/e2e/*.test.js\"",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
+    "deploy": "wrangler deploy",
+    "setup": "node scripts/setup.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

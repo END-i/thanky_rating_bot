@@ -1,0 +1,22 @@
+# Юніт-тести зі 100% покриттям і e2e: справжній Worker у wrangler dev з локальною D1.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit and e2e tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: npm }
+      - run: npm ci
+      - run: npm run test:coverage
+      - run: npm run test:e2e

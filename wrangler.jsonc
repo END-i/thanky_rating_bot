@@ -1,0 +1,21 @@
+{
+  // Cloudflare Worker бота. Секрети (BOT_TOKEN, WEBHOOK_SECRET) — через `npx wrangler secret put`, не сюди.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "thanks-bot",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // ім'я бота без @ (з BotFather): тоді команди на кшталт /top@інший_бот бот пропускає
+    "BOT_USERNAME": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "thanks-bot",
+      // id з `npx wrangler d1 create thanks-bot`
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
