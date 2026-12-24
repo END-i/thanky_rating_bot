@@ -22,22 +22,33 @@ function setup() {
   return { ctx, calls, send, texts };
 }
 
-test('подяка у відповідь: зараховано, на повідомлення — реакція 👍, у чат нічого не пишеться', async () => {
+test('подяка у відповідь: зараховано, бот відповідає на «дякую», як змінився рейтинг; реакцій не ставить', async () => {
   const { send, calls, texts } = setup();
   const question = msg(TARAS, 'Як налаштувати роутер?');
   const answer = replyTo(question, OLYA, 'Скинь до заводських');
   const thanks = replyTo(answer, TARAS, 'Дякую, допомогло!');
   assert.equal(await send(thanks), 'thanked');
-  assert.deepEqual(calls, [['setMessageReaction', { chat_id: GROUP.id, message_id: thanks.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] }]]);
+  assert.equal(calls.length, 1, 'одне повідомлення, без реакції');
+  const [method, params] = calls[0];
+  assert.equal(method, 'sendMessage');
+  assert.equal(params.text, '🙏 Тарас → <b>Оля Коваль</b>: +1 бал\nРазом 1 бал, місце в чаті — 1');
+  assert.equal(params.reply_parameters.message_id, thanks.message_id, 'відповідь саме на «дякую»');
+  assert.equal(params.parse_mode, 'HTML');
+  // ще одна подяка від іншої людини — разом 2, місце вже порахував рейтинг
+  await send(replyTo(msg(IRA, 'Ось'), TARAS, 'дякую', { date: NOON + 60 })); // одна подяка, як в Олі, але пізніше — друге місце
+  await send(replyTo(answer, IRA, 'спасибі', { date: NOON + 120 }));
+  assert.equal(texts().at(-1), '🙏 Іра &lt;3 → <b>Оля Коваль</b>: +1 бал\nРазом 2 бали, місце в чаті — 1');
+  assert.equal(texts().at(-2), '🙏 Тарас → <b>Іра &lt;3</b>: +1 бал\nРазом 1 бал, місце в чаті — 2');
   await send(msg(TARAS, '/top'));
-  assert.match(texts()[0], /🥇 Оля Коваль — 1 подяка/);
+  assert.match(texts().at(-1), /🥇 Оля Коваль — 2 бали/);
 });
 
-test('одна подяка на добу від людини людині: повтор не рахується й без реакції', async () => {
+test('одна подяка на добу від людини людині: повтор не рахується — без повідомлення', async () => {
   const { send, calls } = setup();
   const answer = msg(OLYA, 'Ось');
   assert.equal(await send(replyTo(answer, TARAS, 'дякую')), 'thanked');
   assert.equal(await send(replyTo(answer, TARAS, 'ще раз дякую')), 'repeat');
+  assert.equal(calls.length, 1, 'лише повідомлення за першу');
   assert.equal(await send(replyTo(answer, TARAS, 'дякую', { date: NOON + 86400 })), 'thanked');
   assert.equal(calls.length, 2);
 });
@@ -92,37 +103,38 @@ test('подяка в підписі до фото теж рахується; і
   const { send, texts } = setup();
   const answer = msg(IRA, 'Ось');
   assert.equal(await send({ ...replyTo(answer, OLYA, undefined), caption: 'дякую!' }), 'thanked');
+  assert.match(texts()[0], /<b>Іра &lt;3<\/b>/, 'ім\'я в повідомленні про подяку теж екрановане');
   await send(msg(OLYA, '/top'));
-  assert.match(texts()[0], /Іра &lt;3 — 1 подяка/);
+  assert.match(texts().at(-1), /Іра &lt;3 — 1 бал/);
 });
 
 test('/top: порожньо, за весь час і за останні дні; відповідь — Reply на команду', async () => {
   const { send, calls, texts } = setup();
   const cmd = msg(OLYA, '/top');
   await send(cmd);
-  assert.match(texts()[0], /^Подяк ще немає/);
+  assert.match(texts()[0], /^Балів ще немає/);
   assert.equal(calls[0][1].reply_parameters.message_id, cmd.message_id);
   assert.equal(calls[0][1].parse_mode, 'HTML');
   await send(replyTo(msg(TARAS, 'a', { date: NOON - 40 * 86400 }), OLYA, 'дякую', { date: NOON - 40 * 86400 }));
   await send(replyTo(msg(IRA, 'b'), OLYA, 'дякую'));
   await send(replyTo(msg(IRA, 'c'), TARAS, 'дякую'));
   await send(msg(OLYA, '/top@thanks_bot'));
-  assert.equal(texts()[1], '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Іра &lt;3 — 2 подяки\n🥈 Тарас — 1 подяка');
+  assert.equal(texts().at(-1), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Іра &lt;3 — 2 бали\n🥈 Тарас — 1 бал');
   await send(msg(OLYA, '/top 30'));
-  assert.equal(texts()[2], '🏆 <b>Найкорисніші в чаті за 30 днів</b>\n\n🥇 Іра &lt;3 — 2 подяки');
+  assert.equal(texts().at(-1), '🏆 <b>Найкорисніші в чаті за 30 днів</b>\n\n🥇 Іра &lt;3 — 2 бали');
   await send(msg(OLYA, '/top week', { date: NOON + 30 * 86400 }));
-  assert.match(texts()[3], /^Подяк за 7 днів ще немає/);
+  assert.match(texts().at(-1), /^Балів за 7 днів ще немає/);
 });
 
 test('/me: подяки, місце й скільки подякували іншим; анонімному адміну — нічого', async () => {
   const { send, texts } = setup();
   await send(msg(OLYA, '/me'));
-  assert.equal(texts()[0], 'Оля Коваль: подяк поки немає. Подяк від вас іншим — 0.');
+  assert.equal(texts()[0], 'Оля Коваль: балів поки немає. Подяк від вас іншим — 0.');
   await send(replyTo(msg(OLYA, 'a'), TARAS, 'дякую'));
   await send(replyTo(msg(TARAS, 'b'), OLYA, 'спасибі'));
   await send(replyTo(msg(OLYA, 'c'), IRA, 'thanks'));
   await send(msg(TARAS, '/me'));
-  assert.equal(texts()[1], 'Тарас: 1 подяка, місце в чаті — 2. Подяк від вас іншим — 1.');
+  assert.equal(texts().at(-1), 'Тарас: 1 бал, місце в чаті — 2. Подяк від вас іншим — 1.');
   assert.equal(await send(msg({ id: 1087968824, is_bot: true, first_name: 'Group' }, '/me', { sender_chat: GROUP })), 'ignored');
 });
 
@@ -202,7 +214,7 @@ test('тексти: множина, ім\'я, рейтинг на 10 місць'
   assert.equal(displayName({ id: 7, first_name: '', username: 'olya' }), 'olya');
   assert.equal(displayName({ id: 7 }), '7');
   const rows = Array.from({ length: 4 }, (_, i) => ({ name: `П${i}`, count: 10 - i }));
-  assert.equal(topText(rows, 1), '🏆 <b>Найкорисніші в чаті за 1 день</b>\n\n🥇 П0 — 10 подяк\n🥈 П1 — 9 подяк\n🥉 П2 — 8 подяк\n4. П3 — 7 подяк');
+  assert.equal(topText(rows, 1), '🏆 <b>Найкорисніші в чаті за 1 день</b>\n\n🥇 П0 — 10 балів\n🥈 П1 — 9 балів\n🥉 П2 — 8 балів\n4. П3 — 7 балів');
   assert.match(topText([], 3), /за 3 дні/);
-  assert.equal(meText('A&B', { count: 5, place: 1, given: 2 }), 'A&amp;B: 5 подяк, місце в чаті — 1. Подяк від вас іншим — 2.');
+  assert.equal(meText('A&B', { count: 5, place: 1, given: 2 }), 'A&amp;B: 5 балів, місце в чаті — 1. Подяк від вас іншим — 2.');
 });

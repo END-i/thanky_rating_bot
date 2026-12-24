@@ -65,7 +65,7 @@ async function fuzz(seed, migrations) {
       assert.ok(!target.forum_topic_created, `#${i}: подяка за створення теми`);
     }
     for (const [method, params] of calls.slice(before)) {
-      assert.ok(['sendMessage', 'setMessageReaction'].includes(method), method);
+      assert.equal(method, 'sendMessage');
       assert.equal(params.chat_id, message.chat.id, `#${i}: відповідь в інший чат`);
       if (method === 'sendMessage') {
         assert.ok(params.text.length <= 4096, `#${i}: довше за ліміт Telegram`);

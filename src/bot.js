@@ -5,7 +5,6 @@ import { addThanks, saveNames, topHelpers, personalStats, moveChat } from './sto
 /** Службовий акаунт «Telegram», від якого в групі обговорення з'являються дописи каналу. */
 const TELEGRAM_SERVICE_ID = 777000;
 const MAX_DAYS = 3650;
-const REACTION = '👍';
 
 /** Українська множина: plural(1, ['подяка', 'подяки', 'подяк']) → 'подяка', 2 → 'подяки', 5 → 'подяк'. */
 export function plural(n, [one, few, many]) {
@@ -15,7 +14,8 @@ export function plural(n, [one, few, many]) {
   return many;
 }
 
-const thanksCount = (n) => `${n} ${plural(n, ['подяка', 'подяки', 'подяк'])}`;
+/** Бали рейтингу: кожна зарахована подяка — 1 бал. */
+const points = (n) => `${n} ${plural(n, ['бал', 'бали', 'балів'])}`;
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -45,14 +45,19 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 
 export function topText(rows, days) {
   const period = days ? ` за ${days} ${plural(days, ['день', 'дні', 'днів'])}` : '';
-  if (!rows.length) return `Подяк${period} ще немає. Дайте відповідь на чуже повідомлення словом «дякую» — і бот зарахує подяку.`;
-  const lines = rows.map((r, i) => `${MEDALS[i] ?? `${i + 1}.`} ${escapeHtml(r.name)} — ${thanksCount(r.count)}`);
+  if (!rows.length) return `Балів${period} ще немає. Дайте відповідь на чуже повідомлення словом «дякую» — і людина отримає бал.`;
+  const lines = rows.map((r, i) => `${MEDALS[i] ?? `${i + 1}.`} ${escapeHtml(r.name)} — ${points(r.count)}`);
   return [`🏆 <b>Найкорисніші в чаті${period}</b>`, '', ...lines].join('\n');
+}
+
+/** Повідомлення в чат, коли рейтинг змінився. Імена в називному відмінку — без роду й відмінювання. */
+export function thankedText(giverName, receiverName, { count, place }) {
+  return `🙏 ${escapeHtml(giverName)} → <b>${escapeHtml(receiverName)}</b>: +1 бал\nРазом ${points(count)}, місце в чаті — ${place}`;
 }
 
 export function meText(name, { count, place, given }) {
   // місце числом без закінчення: «3-е» замість «3-є» — помилка, а «місце — 3» правильне для будь-якого числа
-  const got = count ? `${thanksCount(count)}, місце в чаті — ${place}` : 'подяк поки немає';
+  const got = count ? `${points(count)}, місце в чаті — ${place}` : 'балів поки немає';
   return `${escapeHtml(name)}: ${got}. Подяк від вас іншим — ${given}.`;
 }
 
@@ -60,11 +65,12 @@ export const HELP = [
   'Бот рахує подяки в чаті й показує, хто найбільше допомагає.',
   '',
   'Як подякувати: дайте відповідь (Reply) на повідомлення людини словом «дякую», «спасибі», «благодаря» чи «thanks».',
+  'Кожна подяка — 1 бал. Бот напише, як змінився рейтинг.',
   'Одна людина може подякувати іншій раз на добу. Подяка собі, ботам і каналам не рахується, «ні, дякую» і «дякую, але не допомогло» — теж.',
   '',
   '/top — рейтинг за весь час',
   '/top 30 або /top month — за останні 30 днів, /top week — за тиждень',
-  '/me — мої подяки й місце',
+  '/me — мої бали й місце',
   '/help — ця довідка',
 ].join('\n');
 
@@ -135,8 +141,9 @@ export async function handleUpdate(update, ctx) {
 
   await saveNames(ctx.db, [giver, receiver].map((u) => ({ id: u.id, name: displayName(u) })));
   const counted = await addThanks(ctx.db, { chatId: chat.id, giverId: giver.id, receiverId: receiver.id, date: message.date });
+  // повтор того ж дня рейтинг не змінює — і бот мовчить, щоб не засмічувати чат
   if (!counted) return 'repeat';
-  // реакція замість повідомлення: видно, що подяку зараховано, і чат не засмічується
-  await ctx.telegram('setMessageReaction', { chat_id: chat.id, message_id: message.message_id, reaction: [{ type: 'emoji', emoji: REACTION }] });
+  const stats = await personalStats(ctx.db, { chatId: chat.id, userId: receiver.id });
+  await reply({ text: thankedText(displayName(giver), displayName(receiver), stats) });
   return 'thanked';
 }

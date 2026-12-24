@@ -82,21 +82,24 @@ after(async () => {
   rmSync(persist, { recursive: true, force: true });
 });
 
-test('Worker у wrangler dev: чужий секрет — 401, подяка — реакція через Bot API, /top — рейтинг з бази D1', async () => {
+test('Worker у wrangler dev: чужий секрет — 401, подяка — повідомлення про бали через Bot API, /top — рейтинг з бази D1', async () => {
   assert.equal((await send(msg(OLYA, '/top'), 'wrong-secret-123456789')).status, 401);
   assert.equal(calls.length, 0);
 
   const answer = msg(OLYA, 'Перезавантаж роутер');
   assert.deepEqual(await send(msg(TARAS, 'дякую, допомогло!', { reply_to_message: answer })), { status: 200, body: 'thanked' });
-  assert.equal(calls[0].method, 'setMessageReaction');
+  assert.equal(calls.length, 1, 'одне повідомлення, без реакції');
+  assert.equal(calls[0].method, 'sendMessage');
   assert.equal(calls[0].token, 'bot123:e2e');
-  assert.deepEqual(calls[0].params.reaction, [{ type: 'emoji', emoji: '👍' }]);
+  assert.equal(calls[0].params.text, '🙏 Тарас → <b>Оля</b>: +1 бал\nРазом 1 бал, місце в чаті — 1');
+  const before = calls.length;
 
   assert.equal((await send(msg(TARAS, 'ще раз дякую', { reply_to_message: answer }))).body, 'repeat');
   assert.equal((await send(msg(OLYA, 'дякую собі', { reply_to_message: answer }))).body, 'ignored');
+  assert.equal(calls.length, before, 'повтор і подяка собі — без повідомлення');
 
   assert.equal((await send(msg(TARAS, '/top@thanks_bot'))).body, 'top');
-  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Оля — 1 подяка');
+  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Оля — 1 бал');
 });
 
 const post = (path, body, init = {}) => fetch(`http://127.0.0.1:${PORT}${path}`, { method: 'POST', body, ...init });
@@ -129,10 +132,10 @@ test('Worker у wrangler dev: справжня D1 — нове ім\'я замі
   await send(msg(OLYA, 'дякую', { chat, reply_to_message: msg(user(4, 'Ян Коваль'), 'ще', { chat }) }));
   await send(msg(OLYA, '/top 30', { chat, ...topic }));
   const top = calls.filter((c) => c.method === 'sendMessage').at(-1).params;
-  assert.equal(top.text, '🏆 <b>Найкорисніші в чаті за 30 днів</b>\n\n🥇 Ян Коваль — 2 подяки');
+  assert.equal(top.text, '🏆 <b>Найкорисніші в чаті за 30 днів</b>\n\n🥇 Ян Коваль — 2 бали');
   assert.equal(top.message_thread_id, 7);
   await send(msg(OLYA, '/top', { chat }));
-  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Ян Коваль — 2 подяки\n🥈 Іра — 1 подяка');
+  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Ян Коваль — 2 бали\n🥈 Іра — 1 бал');
 });
 
 test('Worker у wrangler dev: група стала супергрупою — подяки переходять (batch у справжній D1), дубль за той самий день не ламає', async () => {
@@ -144,9 +147,9 @@ test('Worker у wrangler dev: група стала супергрупою — �
   assert.equal((await send(msg(OLYA, undefined, { chat: old, migrate_to_chat_id: fresh.id }))).body, 'migrated');
   assert.equal((await send(msg(OLYA, undefined, { chat: fresh, migrate_from_chat_id: old.id }))).body, 'migrated');
   await send(msg(OLYA, '/top', { chat: fresh }));
-  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Оля — 1 подяка\n🥈 Тарас — 1 подяка');
+  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Оля — 1 бал\n🥈 Тарас — 1 бал');
   await send(msg(OLYA, '/top', { chat: old }));
-  assert.match(lastText(), /^Подяк ще немає/);
+  assert.match(lastText(), /^Балів ще немає/);
 });
 
 test('Worker у wrangler dev: бота додали в групу — привітання з довідкою', async () => {
@@ -159,7 +162,7 @@ test('Worker у wrangler dev: після перезапуску подяки н�
   await stopWorker();
   await startWorker();
   await send(msg(OLYA, '/me'));
-  assert.equal(lastText(), 'Оля: 1 подяка, місце в чаті — 1. Подяк від вас іншим — 0.');
+  assert.equal(lastText(), 'Оля: 1 бал, місце в чаті — 1. Подяк від вас іншим — 0.');
   await send(msg(TARAS, '/me', { chat: { id: -200, type: 'supergroup' } }));
-  assert.equal(lastText(), 'Тарас: подяк поки немає. Подяк від вас іншим — 2.');
+  assert.equal(lastText(), 'Тарас: балів поки немає. Подяк від вас іншим — 2.');
 });
