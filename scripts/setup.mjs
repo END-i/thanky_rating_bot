@@ -1,5 +1,5 @@
 // Під'єднати бота до Worker: вебхук із секретом і список команд у меню Telegram.
-// BOT_TOKEN=… WEBHOOK_SECRET=… WORKER_URL=https://thanks-bot.<субдомен>.workers.dev npm run setup
+// npm run setup — BOT_TOKEN, WEBHOOK_SECRET і WORKER_URL з .env (або зі змінних середовища)
 import { pathToFileURL } from 'node:url';
 
 export const COMMANDS = [

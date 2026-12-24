@@ -48,18 +48,17 @@ Telegram-бот для груп: рахує подяки у відповідях
    - `npx wrangler d1 create thanks-bot`.
    - Вписати отриманий `database_id` у `wrangler.jsonc`.
    - Виконати `npm run db:migrate`.
-4. **Секрети** зберігаються в Cloudflare, а не в репозиторії:
+4. **Секрети** зберігаються в `.env`, і в git цей файл не потрапляє:
+   - Скопіювати `.env.example` у `.env`.
+   - Вписати `BOT_TOKEN`.
+   - `WEBHOOK_SECRET` згенерувати командою `openssl rand -hex 32`.
+5. **Викласти Worker:** `npm run deploy`. Wrangler покаже адресу на кшталт `https://thanks-bot.<субдомен>.workers.dev`. Її треба вписати в `WORKER_URL` у `.env`.
+6. **Передати секрети в Cloudflare й під'єднати Telegram:**
    ```sh
-   npx wrangler secret put BOT_TOKEN        # токен з BotFather
-   openssl rand -hex 32                     # згенерувати секрет вебхука
-   npx wrangler secret put WEBHOOK_SECRET   # вставити згенерований
+   npm run secrets   # BOT_TOKEN і WEBHOOK_SECRET з .env → секрети Worker
+   npm run setup     # вебхук і команди в Telegram
    ```
-5. **Викласти Worker:** `npm run deploy`. Wrangler покаже адресу на кшталт `https://thanks-bot.<субдомен>.workers.dev`.
-6. **Під'єднати Telegram до Worker:**
-   ```sh
-   BOT_TOKEN=… WEBHOOK_SECRET=… WORKER_URL=https://thanks-bot.<субдомен>.workers.dev npm run setup
-   ```
-   Скрипт ставить вебхук і список команд. Якщо режим приватності ще ввімкнений, він про це нагадає.
+   Якщо режим приватності ще ввімкнений, `setup` про це нагадає. Коли токен зміниться, треба оновити `.env` і повторити обидві команди.
 7. **Ім'я бота:** вписати його без @ у `vars.BOT_USERNAME` у `wrangler.jsonc` і ще раз виконати `npm run deploy`. Тоді бот не відповідатиме на команди, адресовані іншим ботам, як-от `/top@інший_бот`.
 8. **Додати бота в групу.** Права адміна не потрібні.
 
