@@ -97,9 +97,9 @@ export async function handleUpdate(update, ctx) {
     ...params,
   });
 
-  // бота щойно додали в групу — коротко пояснити, як ним користуватися
+  // бота щойно додали в групу — коротко пояснити, як ним користуватися (username у Telegram унікальні: це саме цей бот)
   const me = ctx.botUsername?.toLowerCase();
-  if (inGroup && me && message.new_chat_members?.some((u) => u.is_bot && u.username?.toLowerCase() === me)) {
+  if (inGroup && me && message.new_chat_members?.some((u) => u.username?.toLowerCase() === me)) {
     await reply({ text: `👋 ${HELP}` });
     return 'welcome';
   }

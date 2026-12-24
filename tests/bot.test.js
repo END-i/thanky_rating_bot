@@ -65,6 +65,17 @@ test('не рахується: собі, ботові, каналу, аноні�
   assert.equal(calls.length, 0);
 });
 
+test('кожна перевірка «чи це людина» працює сама: від імені каналу (sender_chat), службовий акаунт 777000 без sender_chat', async () => {
+  const { send, calls } = setup();
+  // людина пише від імені свого каналу: у from може бути звичайний акаунт, але повідомлення — від каналу
+  const asChannel = { sender_chat: { id: -1009, type: 'channel', title: 'Канал' } };
+  assert.equal(await send(replyTo(msg(TARAS, 'Ось', asChannel), OLYA, 'дякую')), 'ignored', 'дякують каналу');
+  assert.equal(await send(replyTo(msg(TARAS, 'Ось'), OLYA, 'дякую', asChannel)), 'ignored', 'дякує канал');
+  const service = { id: 777000, is_bot: false, first_name: 'Telegram' };
+  assert.equal(await send(replyTo(msg(service, 'Допис'), OLYA, 'дякую')), 'ignored', 'службовий акаунт');
+  assert.equal(calls.length, 0);
+});
+
 test('теми форуму: повідомлення без Reply «відповідає» на створення теми — не подяка; відповідь у темі — подяка, рейтинг — у ту саму тему', async () => {
   const { send, calls } = setup();
   const topic = msg(TARAS, undefined, { forum_topic_created: { name: 'Питання' }, message_id: 50 });

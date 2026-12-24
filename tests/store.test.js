@@ -50,6 +50,14 @@ test('рейтинг: за кількістю, однакова — хто ра�
   assert.deepEqual(await personalStats(db, { chatId: -1, userId: 1 }), { count: 0, place: null, given: 3 });
 });
 
+test('рейтинг при однаковій кількості: вище той, хто першим отримав подяку, а не менший id', async () => {
+  const db = testDb();
+  await addThanks(db, { chatId: -1, giverId: 1, receiverId: 50, date: NOON - 100 });
+  await addThanks(db, { chatId: -1, giverId: 1, receiverId: 5, date: NOON });
+  assert.deepEqual((await topHelpers(db, { chatId: -1, now: NOON })).map((r) => r.id), [50, 5]);
+  assert.equal((await personalStats(db, { chatId: -1, userId: 5 })).place, 2);
+});
+
 test('група стала супергрупою: подяки переходять у новий чат, дублі за той самий день не ламають перенесення', async () => {
   const db = testDb();
   await addThanks(db, { chatId: -1, giverId: 1, receiverId: 2, date: NOON });
