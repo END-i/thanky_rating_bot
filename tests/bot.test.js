@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './d1.js';
-import { handleUpdate, parseCommand, parseDays, plural, displayName, topText, meText, HELP } from '../src/bot.js';
+import { handleUpdate, parseCommand, parseDays, plural, displayName, topText, meText, HELP, PRIVATE_ONLY } from '../src/bot.js';
 
 const NOON = Date.UTC(2026, 11, 24, 10) / 1000;
 const GROUP = { id: -1001, type: 'supergroup', title: 'Чат' };
@@ -111,7 +111,7 @@ test('/me: подяки, місце й скільки подякували ін�
   await send(replyTo(msg(TARAS, 'b'), OLYA, 'спасибі'));
   await send(replyTo(msg(OLYA, 'c'), IRA, 'thanks'));
   await send(msg(TARAS, '/me'));
-  assert.equal(texts()[1], 'Тарас: 1 подяка, 2-е місце в чаті. Подяк від вас іншим — 1.');
+  assert.equal(texts()[1], 'Тарас: 1 подяка, місце в чаті — 2. Подяк від вас іншим — 1.');
   assert.equal(await send(msg({ id: 1087968824, is_bot: true, first_name: 'Group' }, '/me', { sender_chat: GROUP })), 'ignored');
 });
 
@@ -121,10 +121,31 @@ test('команди: /help у групі й в особистому чаті; �
   assert.equal(texts()[0], HELP);
   assert.equal(await send(msg(OLYA, '/start', { chat: { id: 5, type: 'private' } })), 'help');
   assert.match(texts()[1], /Додайте бота в групу/);
-  assert.equal(await send(msg(OLYA, '/top', { chat: { id: 5, type: 'private' } })), 'ignored');
   assert.equal(await send(msg(OLYA, '/top@other_bot')), 'ignored');
   assert.equal(await send(msg(OLYA, '/ban')), 'ignored');
+  assert.equal(await send(msg(OLYA, '/ban', { chat: { id: 5, type: 'private' } })), 'ignored');
   assert.equal(texts().length, 2);
+});
+
+test('/top і /me в особистому чаті: пояснення, що рейтинг — у групах', async () => {
+  const { send, texts } = setup();
+  const dm = { chat: { id: 5, type: 'private' } };
+  assert.equal(await send(msg(OLYA, '/top', dm)), 'private');
+  assert.equal(await send(msg(OLYA, '/me', dm)), 'private');
+  assert.deepEqual(texts(), [PRIVATE_ONLY, PRIVATE_ONLY]);
+  assert.equal(await send(replyTo(msg(TARAS, 'a', dm), OLYA, 'дякую', dm)), 'ignored', 'подяки в особистому не рахуються');
+});
+
+test('бота додали в групу: одне привітання з поясненням; додали когось іншого — тиша', async () => {
+  const { send, texts, ctx } = setup();
+  const self = { id: 99, is_bot: true, first_name: 'Рейтинг', username: 'Thanks_Bot' };
+  assert.equal(await send(msg(OLYA, undefined, { new_chat_members: [TARAS, self] })), 'welcome');
+  assert.equal(texts()[0], `👋 ${HELP}`);
+  assert.equal(await send(msg(OLYA, undefined, { new_chat_members: [TARAS] })), 'ignored');
+  assert.equal(await send(msg(OLYA, undefined, { new_chat_members: [{ ...self, username: 'other_bot' }] })), 'ignored');
+  ctx.botUsername = '';
+  assert.equal(await send(msg(OLYA, undefined, { new_chat_members: [self] })), 'ignored', 'ім\'я бота не задане — не знаємо, чи це ми');
+  assert.equal(texts().length, 1);
 });
 
 test('оновлення без повідомлення (редагування, вступ у чат) — пропускаються; група стала супергрупою — подяки переходять', async () => {
@@ -136,6 +157,13 @@ test('оновлення без повідомлення (редагування
   assert.equal(await send(msg(OLYA, undefined, { chat: old, migrate_to_chat_id: -1005 })), 'migrated');
   const { results } = await ctx.db.prepare('SELECT chat_id FROM thanks').all();
   assert.deepEqual(results, [{ chat_id: -1005 }]);
+  // те саме з боку нової супергрупи (migrate_from_chat_id): повтор нічого не ламає
+  assert.equal(await send(msg(OLYA, undefined, { chat: { id: -1005, type: 'supergroup' }, migrate_from_chat_id: -5 })), 'migrated');
+  assert.deepEqual((await ctx.db.prepare('SELECT chat_id FROM thanks').all()).results, [{ chat_id: -1005 }]);
+  // лише нова сторона: стара група не надіслала нічого
+  await send(replyTo(msg(TARAS, 'b', { chat: { id: -6, type: 'group' } }), OLYA, 'дякую', { chat: { id: -6, type: 'group' } }));
+  await send(msg(OLYA, undefined, { chat: { id: -1006, type: 'supergroup' }, migrate_from_chat_id: -6 }));
+  assert.deepEqual((await ctx.db.prepare('SELECT chat_id FROM thanks ORDER BY chat_id').all()).results, [{ chat_id: -1006 }, { chat_id: -1005 }]);
 });
 
 test('розбір команд і днів', () => {
@@ -165,5 +193,5 @@ test('тексти: множина, ім\'я, рейтинг на 10 місць'
   const rows = Array.from({ length: 4 }, (_, i) => ({ name: `П${i}`, count: 10 - i }));
   assert.equal(topText(rows, 1), '🏆 <b>Найкорисніші в чаті за 1 день</b>\n\n🥇 П0 — 10 подяк\n🥈 П1 — 9 подяк\n🥉 П2 — 8 подяк\n4. П3 — 7 подяк');
   assert.match(topText([], 3), /за 3 дні/);
-  assert.equal(meText('A&B', { count: 5, place: 1, given: 2 }), 'A&amp;B: 5 подяк, 1-е місце в чаті. Подяк від вас іншим — 2.');
+  assert.equal(meText('A&B', { count: 5, place: 1, given: 2 }), 'A&amp;B: 5 подяк, місце в чаті — 1. Подяк від вас іншим — 2.');
 });

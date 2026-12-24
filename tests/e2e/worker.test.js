@@ -99,9 +99,67 @@ test('Worker у wrangler dev: чужий секрет — 401, подяка — 
   assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Оля — 1 подяка');
 });
 
+const post = (path, body, init = {}) => fetch(`http://127.0.0.1:${PORT}${path}`, { method: 'POST', body, ...init });
+
+test('Worker у wrangler dev: HTTP — головна 200, інші адреси 404, GET на вебхук 405, не JSON 400', async () => {
+  const home = await fetch(`http://127.0.0.1:${PORT}/`);
+  assert.equal(home.status, 200);
+  assert.equal(await home.text(), 'thanks-bot працює');
+  assert.equal((await fetch(`http://127.0.0.1:${PORT}/admin`)).status, 404);
+  assert.equal((await fetch(`http://127.0.0.1:${PORT}/webhook`)).status, 405);
+  assert.equal((await post('/webhook', '{oops', { headers: { 'x-telegram-bot-api-secret-token': SECRET } })).status, 400);
+  assert.equal((await post('/webhook', '{}')).status, 401, 'без секрету');
+});
+
+test('Worker у wrangler dev: доба — за Києвом і в workerd: 23:30 і 00:30 — дві подяки, 23:30 і 23:50 — одна', async () => {
+  const chat = { id: -200, type: 'supergroup' };
+  const at = (h, m) => Date.UTC(2026, 11, 24, h, m) / 1000; // Київ = UTC+2 узимку
+  const answer = msg(OLYA, 'Ось', { chat });
+  assert.equal((await send(msg(TARAS, 'дякую', { chat, reply_to_message: answer, date: at(21, 30) }))).body, 'thanked'); // 23:30
+  assert.equal((await send(msg(TARAS, 'дякую', { chat, reply_to_message: answer, date: at(21, 50) }))).body, 'repeat'); // 23:50
+  assert.equal((await send(msg(TARAS, 'дякую', { chat, reply_to_message: answer, date: at(22, 30) }))).body, 'thanked'); // 00:30
+});
+
+test('Worker у wrangler dev: справжня D1 — нове ім\'я замінює старе, /top 30 — лише свіжі подяки, рейтинг — у ту саму тему форуму', async () => {
+  const chat = { id: -300, type: 'supergroup', is_forum: true };
+  const now = Math.floor(Date.now() / 1000);
+  const topic = { is_topic_message: true, message_thread_id: 7 };
+  await send(msg(TARAS, 'дякую', { chat, date: now - 40 * 86400, reply_to_message: msg(user(3, 'Іра'), 'стара', { chat }) }));
+  await send(msg(TARAS, 'дякую', { chat, ...topic, reply_to_message: msg(user(4, 'Ян'), 'нова', { chat, ...topic }) }));
+  await send(msg(OLYA, 'дякую', { chat, reply_to_message: msg(user(4, 'Ян Коваль'), 'ще', { chat }) }));
+  await send(msg(OLYA, '/top 30', { chat, ...topic }));
+  const top = calls.filter((c) => c.method === 'sendMessage').at(-1).params;
+  assert.equal(top.text, '🏆 <b>Найкорисніші в чаті за 30 днів</b>\n\n🥇 Ян Коваль — 2 подяки');
+  assert.equal(top.message_thread_id, 7);
+  await send(msg(OLYA, '/top', { chat }));
+  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Ян Коваль — 2 подяки\n🥈 Іра — 1 подяка');
+});
+
+test('Worker у wrangler dev: група стала супергрупою — подяки переходять (batch у справжній D1), дубль за той самий день не ламає', async () => {
+  const old = { id: -400, type: 'group' }, fresh = { id: -1000400, type: 'supergroup' };
+  const date = Date.UTC(2026, 11, 20, 10) / 1000;
+  await send(msg(TARAS, 'дякую', { chat: old, date, reply_to_message: msg(OLYA, 'a', { chat: old }) }));
+  await send(msg(TARAS, 'дякую', { chat: fresh, date, reply_to_message: msg(OLYA, 'b', { chat: fresh }) })); // уже є в новій
+  await send(msg(OLYA, 'дякую', { chat: old, date, reply_to_message: msg(TARAS, 'c', { chat: old }) }));
+  assert.equal((await send(msg(OLYA, undefined, { chat: old, migrate_to_chat_id: fresh.id }))).body, 'migrated');
+  assert.equal((await send(msg(OLYA, undefined, { chat: fresh, migrate_from_chat_id: old.id }))).body, 'migrated');
+  await send(msg(OLYA, '/top', { chat: fresh }));
+  assert.equal(lastText(), '🏆 <b>Найкорисніші в чаті</b>\n\n🥇 Оля — 1 подяка\n🥈 Тарас — 1 подяка');
+  await send(msg(OLYA, '/top', { chat: old }));
+  assert.match(lastText(), /^Подяк ще немає/);
+});
+
+test('Worker у wrangler dev: бота додали в групу — привітання з довідкою', async () => {
+  const chat = { id: -500, type: 'group' };
+  assert.equal((await send(msg(OLYA, undefined, { chat, new_chat_members: [{ id: 99, is_bot: true, first_name: 'Бот', username: 'thanks_bot' }] }))).body, 'welcome');
+  assert.match(lastText(), /^👋 Бот рахує подяки/);
+});
+
 test('Worker у wrangler dev: після перезапуску подяки на місці — вони в базі, а не в пам\'яті', async () => {
   await stopWorker();
   await startWorker();
   await send(msg(OLYA, '/me'));
-  assert.equal(lastText(), 'Оля: 1 подяка, 1-е місце в чаті. Подяк від вас іншим — 0.');
+  assert.equal(lastText(), 'Оля: 1 подяка, місце в чаті — 1. Подяк від вас іншим — 0.');
+  await send(msg(TARAS, '/me', { chat: { id: -200, type: 'supergroup' } }));
+  assert.equal(lastText(), 'Тарас: подяк поки немає. Подяк від вас іншим — 2.');
 });

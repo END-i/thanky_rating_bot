@@ -51,7 +51,8 @@ export function topText(rows, days) {
 }
 
 export function meText(name, { count, place, given }) {
-  const got = count ? `${thanksCount(count)}, ${place}-е місце в чаті` : 'подяк поки немає';
+  // місце числом без закінчення: «3-е» замість «3-є» — помилка, а «місце — 3» правильне для будь-якого числа
+  const got = count ? `${thanksCount(count)}, місце в чаті — ${place}` : 'подяк поки немає';
   return `${escapeHtml(name)}: ${got}. Подяк від вас іншим — ${given}.`;
 }
 
@@ -64,7 +65,10 @@ export const HELP = [
   '/top — рейтинг за весь час',
   '/top 30 або /top month — за останні 30 днів, /top week — за тиждень',
   '/me — мої подяки й місце',
+  '/help — ця довідка',
 ].join('\n');
+
+export const PRIVATE_ONLY = 'Рейтинг і подяки — у групах. Додайте бота в групу й напишіть /top там.';
 
 /**
  * Обробити оновлення. ctx: { db, telegram(method, params), botUsername }.
@@ -76,8 +80,10 @@ export async function handleUpdate(update, ctx) {
   const chat = message.chat;
   const inGroup = chat.type === 'group' || chat.type === 'supergroup';
 
-  if (message.migrate_to_chat_id) {
-    await moveChat(ctx.db, chat.id, message.migrate_to_chat_id);
+  // група стала супергрупою: Telegram пише про це і в стару групу, і в нову — переносимо за будь-яким з двох (повтор нічого не ламає)
+  if (message.migrate_to_chat_id || message.migrate_from_chat_id) {
+    const [from, to] = message.migrate_to_chat_id ? [chat.id, message.migrate_to_chat_id] : [message.migrate_from_chat_id, chat.id];
+    await moveChat(ctx.db, from, to);
     return 'migrated';
   }
 
@@ -91,13 +97,24 @@ export async function handleUpdate(update, ctx) {
     ...params,
   });
 
+  // бота щойно додали в групу — коротко пояснити, як ним користуватися
+  const me = ctx.botUsername?.toLowerCase();
+  if (inGroup && me && message.new_chat_members?.some((u) => u.is_bot && u.username?.toLowerCase() === me)) {
+    await reply({ text: `👋 ${HELP}` });
+    return 'welcome';
+  }
+
   const command = parseCommand(text, ctx.botUsername);
   if (command) {
     if (command.name === 'start' || command.name === 'help') {
       await reply({ text: inGroup ? HELP : `${HELP}\n\nДодайте бота в групу — і він почне рахувати подяки там.` });
       return 'help';
     }
-    if (!inGroup) return 'ignored';
+    if (!inGroup) {
+      if (command.name !== 'top' && command.name !== 'me') return 'ignored';
+      await reply({ text: PRIVATE_ONLY });
+      return 'private';
+    }
     if (command.name === 'top') {
       const days = parseDays(command.arg);
       await reply({ text: topText(await topHelpers(ctx.db, { chatId: chat.id, days, now: message.date }), days) });

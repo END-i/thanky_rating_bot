@@ -5,7 +5,7 @@ import { isThanks } from '../src/thanks.js';
 test('подяка: українською, російською, англійською, з різними закінченнями й регістром', () => {
   for (const text of [
     'дякую', 'Дякую!', 'ДЯКУЮ', 'дякуємо всім', 'Дуже дякую за допомогу', 'дяка', 'дякс', 'спасибі', 'Спс', 'щиро вдячна', 'вдячний',
-    'мерсі', 'сенкс', 'спасибо большое', 'пасиб', 'благодарю', 'thanks', 'Thank you!', 'thx', 'thankyou', 'tysm', 'ty so much', 'many thanks 🙏',
+    'мерсі', 'Merci!', 'danke schön', 'сенкс', 'спасибо большое', 'пасиб', 'благодарю', 'thanks', 'Thank you!', 'thx', 'thankyou', 'tysm', 'ty so much', 'many thanks 🙏',
     'О, працює, дякую', 'дякую, допомогло',
   ]) assert.equal(isThanks(text), true, text);
 });

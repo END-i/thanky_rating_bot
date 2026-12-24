@@ -24,25 +24,31 @@ test('налаштування: адреса лише https, секрет — я
 });
 
 function fakeApi(me) {
-  const calls = [];
+  const calls = [], urls = [];
   const fetchImpl = async (url, init) => {
     const method = url.split('/').at(-1);
     calls.push(method);
+    urls.push(url);
     if (method === 'setMyCommands' && JSON.parse(init.body).scope === undefined && me.failCommands) return { json: async () => ({ ok: false, description: 'Too Many Requests' }) };
     return { json: async () => ({ ok: true, result: method === 'getMe' ? me : true }) };
   };
-  return { calls, fetchImpl };
+  return { calls, urls, fetchImpl };
 }
 
 test('налаштування: перевіряє бота, ставить вебхук і команди; нагадує вимкнути режим приватності, якщо він увімкнений', async () => {
   const env = { BOT_TOKEN: 't', WORKER_URL: 'https://w.dev', WEBHOOK_SECRET: SECRET };
   const log = [];
-  const { calls, fetchImpl } = fakeApi({ username: 'thanks_bot', can_read_all_group_messages: false });
+  const { calls, urls, fetchImpl } = fakeApi({ username: 'thanks_bot', can_read_all_group_messages: false });
   assert.equal((await setup(env, fetchImpl, (l) => log.push(l))).username, 'thanks_bot');
   assert.deepEqual(calls, ['getMe', 'setWebhook', 'setMyCommands', 'setMyCommands']);
   assert.match(log[0], /@thanks_bot → https:\/\/w\.dev\/webhook/);
   assert.match(log[1], /setprivacy → Disable/);
   assert.match(log[2], /"BOT_USERNAME": "thanks_bot"/);
+
+  assert.equal(urls.at(0), 'https://api.telegram.org/bott/getMe');
+  const viaTest = fakeApi({ username: 'b', can_read_all_group_messages: true });
+  await setup({ ...env, TELEGRAM_API: 'http://127.0.0.1:1' }, viaTest.fetchImpl, () => {});
+  assert.equal(viaTest.urls[0], 'http://127.0.0.1:1/bott/getMe', 'TELEGRAM_API — підставний Telegram для тестів');
 
   const quiet = [];
   await setup(env, fakeApi({ username: 'b', can_read_all_group_messages: true }).fetchImpl, (l) => quiet.push(l));

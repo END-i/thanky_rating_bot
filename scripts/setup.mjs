@@ -27,7 +27,8 @@ export function setupCalls({ workerUrl, secret }) {
 export async function setup(env, fetchImpl = fetch, log = console.log) {
   if (!env.BOT_TOKEN) throw new Error('Немає BOT_TOKEN');
   const call = async (method, params = {}) => {
-    const response = await fetchImpl(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    // TELEGRAM_API — лише для тестів: підставний Telegram на localhost
+    const response = await fetchImpl(`${env.TELEGRAM_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params),
     });
     const data = await response.json();
